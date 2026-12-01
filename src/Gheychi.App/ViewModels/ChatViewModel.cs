@@ -19,7 +19,9 @@ public sealed record PreparedChatData(
     string StickyDate,
     int SimSlot,
     int? FirstUnreadIndex = null,
-    int RawCount = 0
+    int RawCount = 0,
+    int SimSubId = 0,
+    SmsPageCursor? Oldest = null
 );
 
 public sealed class ChatViewModel : INotifyPropertyChanged
@@ -403,7 +405,7 @@ public sealed class ChatViewModel : INotifyPropertyChanged
         return StickyDate;
     }
 
-    public async Task<PreparedChatData> FetchMessagesAsync(ThreadItem thread, int? limit = RecentPageSize, int offset = 0, CancellationToken cancellationToken = default, int unreadHint = 0)
+    public async Task<PreparedChatData> FetchMessagesAsync(ThreadItem thread, int? limit = RecentPageSize, SmsPageCursor? olderThan = null, CancellationToken cancellationToken = default, int unreadHint = 0)
     {
         await EnsureSimInfoLoadedAsync();
         var isDual = _isDualSim ?? false;
@@ -414,12 +416,12 @@ public sealed class ChatViewModel : INotifyPropertyChanged
         // tapped comes in as a hint.
         var unread = Math.Max(unreadHint, thread.IsUnread ? thread.Count : 0);
         var fetchLimit = limit;
-        if (offset == 0 && unread > (limit ?? RecentPageSize))
+        if (olderThan is null && unread > (limit ?? RecentPageSize))
         {
             fetchLimit = Math.Min(unread + 10, 100);
         }
 
-        var rawMessages = await _smsService.GetMessagesAsync(thread.ThreadId, fetchLimit, offset, cancellationToken);
+        var rawMessages = await _smsService.GetMessagesAsync(thread.ThreadId, fetchLimit, olderThan, cancellationToken);
         var now = DateTime.Now;
         var culture = CultureInfo.CurrentUICulture;
 
@@ -477,14 +479,14 @@ public sealed class ChatViewModel : INotifyPropertyChanged
                 SimSlot = slot,
                 CarrierName = carrier,
                 IsDualSim = isDual,
-                IsSelectionMode = _isSelectionMode
+                IsSelectionMode = olderThan is not null && _isSelectionMode
             };
 
             newItems.Add(chatMsg);
             newMessages.Add(chatMsg);
         }
 
-        if (offset == 0)
+        if (olderThan is null)
         {
             var lastIncoming = newMessages.LastOrDefault(m => !m.IsOutgoing);
             if (lastIncoming != null)
@@ -493,17 +495,24 @@ public sealed class ChatViewModel : INotifyPropertyChanged
 
         var lastSep = newItems.OfType<DateSeparatorItem>().LastOrDefault();
         var sticky = lastSep?.Text ?? _dateFormatter.FormatStickyDate(now, now, culture);
-        // A conversation that has not used a SIM yet (a new one) starts on the default SIM from Settings.
-        var threadSlot = SlotOf(thread.SubId, slotMap) ?? SlotOf(Services.AppPreferences.DefaultSubId, slotMap) ?? 1;
+        // A thread opened externally or on a cold start can arrive with SubId=0 before inbox metadata loads:
+        // prefer the newest message's SIM in that thread before falling back to Settings' default SIM.
+        var messageSubId = rawMessages.LastOrDefault(m => m.SubId > 0)?.SubId ?? 0;
+        var effectiveSubId = thread.SubId > 0 ? thread.SubId : messageSubId;
+        var threadSlot = SlotOf(effectiveSubId, slotMap) ?? SlotOf(Services.AppPreferences.DefaultSubId, slotMap) ?? 1;
 
         // Reaction SMS are folded away, so paging has to count the provider rows that were read.
-        return new PreparedChatData(newItems, newMessages, sticky, threadSlot, firstUnreadIndex, SmsMessagePage.RawCountOf(rawMessages));
+        return new PreparedChatData(newItems, newMessages, sticky, threadSlot, firstUnreadIndex, SmsMessagePage.RawCountOf(rawMessages), effectiveSubId,
+            SmsMessagePage.OldestOf(rawMessages));
     }
 
     private Task<PreparedChatData?>? _prefetchTask;
     private CancellationTokenSource? _prefetchCts;
     private long _prefetchThreadId;
-    private int _prefetchOffset = -1;
+    private SmsPageCursor? _prefetchCursor;
+
+    // The oldest row loaded so far: the next older page is read from below it.
+    private SmsPageCursor? _oldest;
 
     public static int PageSize => RecentPageSize;
 
@@ -514,13 +523,15 @@ public sealed class ChatViewModel : INotifyPropertyChanged
         _prefetchCts = null;
         _hasMore = true;
         _loadedCount = 0;
+        _oldest = null;
         _prefetchTask = null;
-        _prefetchOffset = -1;
+        _prefetchCursor = null;
         _prefetchThreadId = 0;
         _held.Clear();
         _firstPageApplied = false;
         FirstUnreadIndex = null;
         _simChosenForOpen = false;
+        ExitSelectionMode();
     }
 
     // Set when the chat was opened with a SIM the user picked (compose): the messages arriving after must not replace it.
@@ -532,13 +543,13 @@ public sealed class ChatViewModel : INotifyPropertyChanged
         SelectSim(slot, subId);
     }
 
-    public void StartPrefetchOlder(int? offsetOverride = null)
+    public void StartPrefetchOlder()
     {
         // NOTE: no _loadingOlder check here on purpose. This method only queues
         // a background fetch; it is called from inside LoadOlderAsync while
         // _loadingOlder is still set, and gating on it broke the prefetch chain
         // after page 2 (every later page became a cold fetch mid-scroll).
-        if (!_hasMore)
+        if (!_hasMore || _oldest is not { } below)
             return;
 
         var thread = Thread;
@@ -552,12 +563,11 @@ public sealed class ChatViewModel : INotifyPropertyChanged
             // Stale fetch for a previous thread — cancel and replace.
             try { _prefetchCts?.Cancel(); } catch { }
             _prefetchTask = null;
-            _prefetchOffset = -1;
+            _prefetchCursor = null;
         }
 
-        var offset = offsetOverride ?? _loadedCount;
         _prefetchThreadId = thread.ThreadId;
-        _prefetchOffset = offset;
+        _prefetchCursor = below;
         _prefetchCts?.Dispose();
         _prefetchCts = new CancellationTokenSource();
         var ct = _prefetchCts.Token;
@@ -565,7 +575,7 @@ public sealed class ChatViewModel : INotifyPropertyChanged
         {
             try
             {
-                return await FetchMessagesAsync(thread, RecentPageSize, offset, ct);
+                return await FetchMessagesAsync(thread, RecentPageSize, below, ct);
             }
             catch
             {
@@ -674,12 +684,13 @@ public sealed class ChatViewModel : INotifyPropertyChanged
 
     public void ApplyMessages(PreparedChatData data, int rawCount)
     {
-        var threadSubId = Thread.SubId > 0 ? Thread.SubId : 0;
+        var threadSubId = Thread.SubId > 0 ? Thread.SubId : data.SimSubId;
         if (!_simChosenForOpen)
             SelectSim(data.SimSlot, threadSubId);
 
         FirstUnreadIndex = data.FirstUnreadIndex;
         _loadedCount = rawCount;
+        _oldest = data.Oldest;
         _hasMore = rawCount >= RecentPageSize;
 
         var isDual = _isDualSim ?? false;
@@ -690,6 +701,9 @@ public sealed class ChatViewModel : INotifyPropertyChanged
         {
             if (item is ChatMessage msg)
             {
+                msg.IsSelectionMode = _isSelectionMode;
+                if (!_isSelectionMode)
+                    msg.IsSelected = false;
                 msg.IsDualSim = isDual;
                 var slot = ResolveSlot(msg.SubId, slotMap);
                 msg.SimSlot = slot;
@@ -770,16 +784,16 @@ public sealed class ChatViewModel : INotifyPropertyChanged
         {
             PreparedChatData? page = null;
             var pending = _prefetchTask;
-            var pendingOffset = _prefetchOffset;
+            var pendingCursor = _prefetchCursor;
             if (pending != null)
             {
                 _prefetchTask = null;
-                _prefetchOffset = -1;
+                _prefetchCursor = null;
                 try
                 {
                     // Only reuse the prefetched page if it still belongs to this
                     // thread and the list hasn't moved past it.
-                    page = (_prefetchThreadId == Thread.ThreadId && pendingOffset == _loadedCount && minRows <= RecentPageSize)
+                    page = (_prefetchThreadId == Thread.ThreadId && pendingCursor == _oldest && minRows <= RecentPageSize)
                         ? await pending
                         : null;
                 }
@@ -791,10 +805,15 @@ public sealed class ChatViewModel : INotifyPropertyChanged
 
             if (page is null)
             {
+                if (_oldest is not { } below)
+                {
+                    _hasMore = false;
+                    return false;
+                }
+
                 var current = Thread;
-                var offset = _loadedCount;
                 var limit = Math.Max(RecentPageSize, minRows);
-                page = await Task.Run(() => FetchMessagesAsync(current, limit, offset));
+                page = await Task.Run(() => FetchMessagesAsync(current, limit, below));
             }
 
             if (page == null || page.RawCount == 0)
@@ -837,6 +856,7 @@ public sealed class ChatViewModel : INotifyPropertyChanged
     private void PrependOlder(PreparedChatData page, int rawCount)
     {
         _loadedCount += rawCount;
+        _oldest = page.Oldest ?? _oldest;
         if (rawCount < RecentPageSize)
             _hasMore = false;
 
@@ -1146,7 +1166,7 @@ public sealed class ChatViewModel : INotifyPropertyChanged
                 if (rowId > 0)
                 {
                     message.Id = rowId;
-                    // A new newest row: every later page offset moves down by one.
+                    // A new newest row: one more row from the newest is in the list.
                     ShiftLoadedCount(1);
                 }
             }
@@ -1288,7 +1308,7 @@ public sealed class ChatViewModel : INotifyPropertyChanged
                     return;
 
                 // Building the page (links, dates, rows) must not run on the UI thread, where this was called from.
-                var data = await Task.Run(() => FetchMessagesAsync(thread, RecentPageSize, 0));
+                var data = await Task.Run(() => FetchMessagesAsync(thread, RecentPageSize));
                 await MainThread.InvokeOnMainThreadAsync(() => AppendNew(thread.ThreadId, data));
             }
             while (_refreshAgain);
@@ -1402,16 +1422,9 @@ public sealed class ChatViewModel : INotifyPropertyChanged
         }
     }
 
-    // Rows stored or deleted behind the paging cursor shift every later OFFSET. Without this the
-    // next older page repeats a message (insert) or skips some (delete), and a page fetched ahead
-    // for the old offset is wrong.
-    private void ShiftLoadedCount(int delta)
-    {
-        _loadedCount = Math.Max(0, _loadedCount + delta);
-        try { _prefetchCts?.Cancel(); } catch { }
-        _prefetchTask = null;
-        _prefetchOffset = -1;
-    }
+    // _loadedCount is how many rows from the newest are in the list, which search jumps rely on. Paging itself goes
+    // by _oldest, which rows stored or deleted above it don't move, so a page fetched ahead stays valid.
+    private void ShiftLoadedCount(int delta) => _loadedCount = Math.Max(0, _loadedCount + delta);
 
     private bool _isSelectionMode;
     public bool IsSelectionMode
@@ -1657,7 +1670,7 @@ public sealed class ChatViewModel : INotifyPropertyChanged
         EvictCache(thread.ThreadId);
         try
         {
-            var data = await Task.Run(() => FetchMessagesAsync(thread, Math.Max(_loadedCount, RecentPageSize), 0));
+            var data = await Task.Run(() => FetchMessagesAsync(thread, Math.Max(_loadedCount, RecentPageSize)));
             var present = data.Messages.Where(m => m.Id > 0).Select(m => m.Id).ToHashSet();
 
             return await MainThread.InvokeOnMainThreadAsync(() =>

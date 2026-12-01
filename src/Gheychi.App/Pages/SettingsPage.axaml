@@ -28,6 +28,7 @@
                 <Border Classes="card" Padding="16">
                     <StackPanel Spacing="14">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                            <!-- [Helin Custom] Bocchi hero badge -->
                             <Border Width="56" Height="56" CornerRadius="18" ClipToBounds="True" Background="#FDEACA" VerticalAlignment="Top">
                                 <Image Source="avares://Gheychi.App/UiAssets/AppIcon/gheychi.png" Stretch="UniformToFill" />
                             </Border>
@@ -295,24 +296,27 @@
                                 <ui:Icon Grid.Column="2" Classes="chevron" Data="{StaticResource Icon.ChevronRight}" />
                             </Grid>
                         </Border>
-                        <Border Classes="divider" IsVisible="False" />
-                        <Border Classes="row" Tapped="OnHelpTapped" IsVisible="False">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                                <Border Classes="badge">
-                                    <ui:Icon Classes="badgeIcon" Data="{StaticResource Icon.Help}"
-                                             Foreground="{theme:ThemeBrush Light=#393B3E, Dark=#DDDEDF}" />
-                                </Border>
-                                <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{loc:Translate Help_Feedback}" Classes="rowTitle" />
-                                    <TextBlock Text="{loc:Translate Help_FeedbackHint}" Classes="rowSubtitle" />
-                                </StackPanel>
-                                <ui:Icon Grid.Column="2" Classes="chevron" Data="{StaticResource Icon.ChevronRight}" />
-                            </Grid>
-                        </Border>
+                        <StackPanel IsVisible="{x:Static local:AppBuildFeatures.FeedbackAndSpamReportingEnabled}">
+                            <Border Classes="divider" />
+                            <Border Classes="row" Tapped="OnHelpTapped">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                    <Border Classes="badge">
+                                        <ui:Icon Classes="badgeIcon" Data="{StaticResource Icon.Help}"
+                                                 Foreground="{theme:ThemeBrush Light=#393B3E, Dark=#DDDEDF}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{loc:Translate Help_Feedback}" Classes="rowTitle" />
+                                        <TextBlock Text="{loc:Translate Help_FeedbackHint}" Classes="rowSubtitle" />
+                                    </StackPanel>
+                                    <ui:Icon Grid.Column="2" Classes="chevron" Data="{StaticResource Icon.ChevronRight}" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
-                <StackPanel Margin="24,28,24,0" Spacing="4" HorizontalAlignment="Center">
+                <!-- [Helin Offline] Hide redundant offline/report footer -->
+                <StackPanel Margin="24,28,24,0" Spacing="4" HorizontalAlignment="Center" IsVisible="False">
                     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                         <ui:Icon Data="{StaticResource Icon.Shield}" Width="15" Height="15" VerticalAlignment="Center"
                                  Foreground="{theme:ThemeBrush Light=#3D3F42, Dark=#CCCDCF}" />
@@ -328,8 +332,8 @@
                                TextWrapping="Wrap"
                                TextAlignment="Center" />
                 </StackPanel>
-
-                <Border Margin="0,22,0,0"
+                <!-- [Helin Custom] Cohesive local dedication pill with beating pink heart -->
+                <Border Margin="0,24,0,0"
                         Padding="14,7"
                         HorizontalAlignment="Center"
                         BorderThickness="1"
