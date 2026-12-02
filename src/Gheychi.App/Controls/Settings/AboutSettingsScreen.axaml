@@ -25,7 +25,7 @@
                            FontFamily="{x:Static local:AppFonts.Bold}"
                            Foreground="{theme:ThemeBrush Light=#1B1E24, Dark=#E8EAED}"
                            HorizontalAlignment="Center" />
-                <!-- [Helin Custom] Material You tonal dedication card with pink MD3 sparkle badge & tap-to-reveal note -->
+                <!-- [Helin Custom] Dynamic Material You tonal dedication card with MD3 sparkle badge & tap-to-reveal note -->
                 <Border x:Name="DedicationCard"
                         Classes="card"
                         Margin="16,18,16,14"
@@ -36,12 +36,12 @@
                         <Border Classes="badge"
                                 VerticalAlignment="Top"
                                 Margin="0,2,0,0"
-                                Background="{theme:ThemeBrush Light=#FDECF2, Dark=#35222A}">
+                                Background="{theme:ThemeBrush Light=#F1F3F4, Dark=#1E1F22}">
                             <ui:Icon x:Name="DedicationIcon"
                                      Classes="badgeIcon"
                                      Data="{StaticResource Icon.HelinSparkle}"
                                      CenterGeometry="True"
-                                     Foreground="{theme:ThemeBrush Light=#D85B88, Dark=#F48FB1}" />
+                                     Foreground="{theme:AccentBrush Role=Text}" />
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                             <TextBlock Text="{loc:Translate Helin_AboutTitle}" Classes="rowTitle" />
@@ -55,7 +55,7 @@
                                 <TextBlock Text="{loc:Translate Helin_AboutSecret}"
                                            FontSize="12.5"
                                            FontFamily="{x:Static local:AppFonts.Bold}"
-                                           Foreground="{theme:ThemeBrush Light=#C24D78, Dark=#F48FB1}"
+                                           Foreground="{theme:AccentBrush Role=Text}"
                                            TextWrapping="Wrap"
                                            LineHeight="18" />
                             </Border>
