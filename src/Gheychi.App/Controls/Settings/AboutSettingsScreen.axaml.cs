@@ -1,5 +1,10 @@
+using Avalonia;
+using Avalonia.Animation.Easings; // [Helin Custom] Composition animations
+using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Rendering.Composition;
+using Avalonia.Threading;
 using Gheychi.App.Localization;
 using Gheychi.App.Services;
 using Gheychi.App.Ui;
@@ -59,6 +64,8 @@ public partial class AboutSettingsScreen : SettingsScreen
         ShowAppUpdate();
 #endif
         _ = ShowModelVersionAsync();
+        // [Helin Custom] Smooth render-thread entrance fade for the About dedication card
+        Dispatcher.UIThread.Post(() => FadeInVisual(DedicationCard, 280), DispatcherPriority.Loaded);
     }
 
 #if SELF_UPDATE
@@ -156,4 +163,42 @@ public partial class AboutSettingsScreen : SettingsScreen
     private void OnLicensesTapped(object? sender, TappedEventArgs e) => RequestOpen(SettingsScreenKind.Licenses);
 
     private void OnPrivacyPolicyTapped(object? sender, TappedEventArgs e) => _ = HelpLink.OpenPrivacyPolicyAsync();
+
+    // [Helin Custom] Tap dedication card: pulse pink sparkle icon & toggle hidden P.S. note
+    private void OnDedicationTapped(object? sender, TappedEventArgs e)
+    {
+        PulseSparkle();
+        var reveal = !SecretNoteBox.IsVisible;
+        SecretNoteBox.IsVisible = reveal;
+        if (reveal)
+            Dispatcher.UIThread.Post(() => FadeInVisual(SecretNoteBox, 220), DispatcherPriority.Loaded);
+    }
+
+    private void PulseSparkle()
+    {
+        if (ElementComposition.GetElementVisual(DedicationIcon) is not { } visual)
+            return;
+
+        visual.CenterPoint = new Vector3D(DedicationIcon.Bounds.Width / 2, DedicationIcon.Bounds.Height / 2, 0);
+        var animation = visual.Compositor.CreateVector3DKeyFrameAnimation();
+        animation.Target = "Scale";
+        animation.InsertKeyFrame(0f, new Vector3D(1, 1, 1));
+        animation.InsertKeyFrame(0.41f, new Vector3D(1.30, 1.30, 1), new CubicEaseOut());
+        animation.InsertKeyFrame(1f, new Vector3D(1, 1, 1), new CubicEaseIn());
+        animation.Duration = TimeSpan.FromMilliseconds(270);
+        visual.StartAnimation("Scale", animation);
+    }
+
+    private static void FadeInVisual(Control control, int durationMs)
+    {
+        if (ElementComposition.GetElementVisual(control) is not { } visual)
+            return;
+
+        var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
+        animation.Target = "Opacity";
+        animation.InsertKeyFrame(0f, 0f);
+        animation.InsertKeyFrame(1f, 1f, new CubicEaseOut());
+        animation.Duration = TimeSpan.FromMilliseconds(durationMs);
+        visual.StartAnimation("Opacity", animation);
+    }
 }

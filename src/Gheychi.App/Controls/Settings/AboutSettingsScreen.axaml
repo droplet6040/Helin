@@ -6,6 +6,10 @@
                          xmlns:local="clr-namespace:Gheychi.App"
                          xmlns:settings="clr-namespace:Gheychi.App.Controls.Settings"
                          x:Class="Gheychi.App.Controls.Settings.AboutSettingsScreen">
+    <!-- [Helin Custom] Local 24x24 MD3 twin 4-point sparkle vector icon -->
+    <settings:SettingsScreen.Resources>
+        <StreamGeometry x:Key="Icon.HelinSparkle">F0 M9.5 5.5 Q10.3 12.2 17 13 Q10.3 13.8 9.5 20.5 Q8.7 13.8 2 13 Q8.7 12.2 9.5 5.5 Z M18.5 2.5 Q18.9 5.6 22 6 Q18.9 6.4 18.5 9.5 Q18.1 6.4 15 6 Q18.1 5.6 18.5 2.5 Z</StreamGeometry>
+    </settings:SettingsScreen.Resources>
     <Grid Classes="screen" RowDefinitions="Auto,*">
         <settings:SettingsHeader Title="{loc:Translate Settings_About}" />
 
@@ -21,10 +25,43 @@
                            FontFamily="{x:Static local:AppFonts.Bold}"
                            Foreground="{theme:ThemeBrush Light=#1B1E24, Dark=#E8EAED}"
                            HorizontalAlignment="Center" />
-                <TextBlock Text="{loc:Translate Settings_Tagline}"
-                           Margin="32,4,32,20"
-                           Classes="note"
-                           TextAlignment="Center" />
+                <!-- [Helin Custom] Material You tonal dedication card with pink MD3 sparkle badge & tap-to-reveal note -->
+                <Border x:Name="DedicationCard"
+                        Classes="card"
+                        Margin="16,18,16,14"
+                        Padding="16"
+                        Background="{theme:AccentBrush Role=Wash}"
+                        Tapped="OnDedicationTapped">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                        <Border Classes="badge"
+                                VerticalAlignment="Top"
+                                Margin="0,2,0,0"
+                                Background="{theme:ThemeBrush Light=#FDECF2, Dark=#35222A}">
+                            <ui:Icon x:Name="DedicationIcon"
+                                     Classes="badgeIcon"
+                                     Data="{StaticResource Icon.HelinSparkle}"
+                                     CenterGeometry="True"
+                                     Foreground="{theme:ThemeBrush Light=#D85B88, Dark=#F48FB1}" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Text="{loc:Translate Helin_AboutTitle}" Classes="rowTitle" />
+                            <TextBlock Text="{loc:Translate Helin_AboutBody}" Classes="note" TextWrapping="Wrap" LineHeight="19" />
+                            <Border x:Name="SecretNoteBox"
+                                    IsVisible="False"
+                                    Margin="0,8,0,0"
+                                    Padding="0,8,0,0"
+                                    BorderThickness="0,1,0,0"
+                                    BorderBrush="{theme:ThemeBrush Light=#E2E3E5, Dark=#2E3034}">
+                                <TextBlock Text="{loc:Translate Helin_AboutSecret}"
+                                           FontSize="12.5"
+                                           FontFamily="{x:Static local:AppFonts.Bold}"
+                                           Foreground="{theme:ThemeBrush Light=#C24D78, Dark=#F48FB1}"
+                                           TextWrapping="Wrap"
+                                           LineHeight="18" />
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
                 <Border Classes="card">
                     <StackPanel>
