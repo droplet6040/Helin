@@ -164,7 +164,7 @@ public partial class AboutSettingsScreen : SettingsScreen
 
     private void OnPrivacyPolicyTapped(object? sender, TappedEventArgs e) => _ = HelpLink.OpenPrivacyPolicyAsync();
 
-    // [Helin Custom] Tap dedication card: pulse pink sparkle icon & toggle hidden P.S. note
+    // [Helin Custom] Tap dedication card: pulse sparkle icon & toggle hidden P.S. note
     private void OnDedicationTapped(object? sender, TappedEventArgs e)
     {
         PulseSparkle();

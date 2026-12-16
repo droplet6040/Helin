@@ -31,6 +31,8 @@ env:
   # and GitHubAppReleaseSource.Abis.
   ANDROID_ABIS: android-arm:armeabi-v7a android-arm64:arm64-v8a android-x64:x86_64
   NDK_VERSION: 27.2.12479018
+  # [Helin Custom] Explicit workflow flag to skip unused Google Play AAB steps (actionlint-clean)
+  HELIN_BUILD_PLAY_AAB: 'false'
 
 jobs:
   release:
@@ -193,11 +195,15 @@ jobs:
             mv "$bin/publish" "$stage/${pair%%:*}"
           done
 
-          # [Helin Offline] CI Gate: fail build if INTERNET, ACCESS_NETWORK_STATE, or REQUEST_INSTALL_PACKAGES leaked
-          manifest_count=$(find src/Gheychi.App/obj/Release/net11.0-android -name AndroidManifest.xml | wc -l)
+          # [Helin Offline] CI Gate: verify zero forbidden permissions and com.evergreen.gheychiapp continuity on app manifests
+          manifest_count=$(find src/Gheychi.App/obj/Release/net11.0-android -path '*/android/AndroidManifest.xml' | wc -l)
           test "$manifest_count" -gt 0
-          if find src/Gheychi.App/obj/Release/net11.0-android -name AndroidManifest.xml -print0 | xargs -0 grep -E 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|REQUEST_INSTALL_PACKAGES)'; then
+          if find src/Gheychi.App/obj/Release/net11.0-android -path '*/android/AndroidManifest.xml' -print0 | xargs -0 grep -E 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|REQUEST_INSTALL_PACKAGES)'; then
             echo "::error::Helin offline gate failed: forbidden network or install permission found in merged AndroidManifest.xml."
+            exit 1
+          fi
+          if find src/Gheychi.App/obj/Release/net11.0-android -path '*/android/AndroidManifest.xml' -print0 | xargs -0 grep -L 'package="com\.evergreen\.gheychiapp"' | grep -q .; then
+            echo "::error::Helin package-ID gate failed: expected package='com.evergreen.gheychiapp' in merged AndroidManifest.xml."
             exit 1
           fi
 
@@ -252,7 +258,7 @@ jobs:
           path: ${{ steps.apk.outputs.dir }}
 
       - name: Decode Play signing keystore
-        if: false # [Helin Custom] Google Play AAB skipped (APKs only)
+        if: env.HELIN_BUILD_PLAY_AAB == 'true' # [Helin Custom] Google Play AAB skipped (APKs only)
         id: play_keystore
         shell: bash
         env:
@@ -274,7 +280,7 @@ jobs:
           fi
 
       - name: Publish Google Play AAB
-        if: false # [Helin Custom] Google Play AAB skipped (APKs only)
+        if: env.HELIN_BUILD_PLAY_AAB == 'true' # [Helin Custom] Google Play AAB skipped (APKs only)
         id: play_aab
         shell: bash
         env:
@@ -325,6 +331,10 @@ jobs:
           dotnet publish "$APP_PROJECT" "${args[@]}"
           manifest=src/Gheychi.App/obj/Release/net11.0-android/android/AndroidManifest.xml
           test -f "$manifest"
+          if ! grep -q 'package="ir.whdyr.gheychiapp"' "$manifest"; then
+            echo "::error::The Google Play build does not use package ID 'ir.whdyr.gheychiapp'."
+            exit 1
+          fi
           if grep -q 'android.permission.INTERNET' "$manifest"; then
             echo "::error::The Google Play build asks for INTERNET; it must make no network connections."
             exit 1
@@ -360,7 +370,7 @@ jobs:
           echo "dir=$out" >> "$GITHUB_OUTPUT"
 
       - name: Upload Google Play AAB
-        if: false # [Helin Custom] Google Play AAB skipped (APKs only)
+        if: env.HELIN_BUILD_PLAY_AAB == 'true' # [Helin Custom] Google Play AAB skipped (APKs only)
         uses: actions/upload-artifact@v4
         with:
           name: Gheychi-${{ steps.tag.outputs.version }}-play

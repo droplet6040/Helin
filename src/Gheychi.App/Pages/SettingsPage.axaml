@@ -332,7 +332,7 @@
                                TextWrapping="Wrap"
                                TextAlignment="Center" />
                 </StackPanel>
-                <!-- [Helin Custom] Cohesive local dedication pill with beating pink heart -->
+                <!-- [Helin Custom] Neutral-surface dedication pill with beating pink heart & Monet recipient accent -->
                 <Border Margin="0,24,0,0"
                         Padding="14,7"
                         HorizontalAlignment="Center"

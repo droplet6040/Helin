@@ -25,18 +25,16 @@
                            FontFamily="{x:Static local:AppFonts.Bold}"
                            Foreground="{theme:ThemeBrush Light=#1B1E24, Dark=#E8EAED}"
                            HorizontalAlignment="Center" />
-                <!-- [Helin Custom] Dynamic Material You tonal dedication card with MD3 sparkle badge & tap-to-reveal note -->
+                <!-- [Helin Custom] Neutral-surface dedication card matching About sibling cards, with Monet accent sparkle & P.S. -->
                 <Border x:Name="DedicationCard"
                         Classes="card"
                         Margin="16,18,16,14"
                         Padding="16"
-                        Background="{theme:AccentBrush Role=Wash}"
                         Tapped="OnDedicationTapped">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                         <Border Classes="badge"
                                 VerticalAlignment="Top"
-                                Margin="0,2,0,0"
-                                Background="{theme:ThemeBrush Light=#F1F3F4, Dark=#1E1F22}">
+                                Margin="0,2,0,0">
                             <ui:Icon x:Name="DedicationIcon"
                                      Classes="badgeIcon"
                                      Data="{StaticResource Icon.HelinSparkle}"
